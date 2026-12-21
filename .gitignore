@@ -3,3 +3,10 @@
 __pycache__/
 *.pyc
 chroma_db/
+.pytest_cache/
+*.pyo
+*.pyd
+data/*.pdf
+data/escalations.json
+data/ingested_files.json
+data/chroma/
