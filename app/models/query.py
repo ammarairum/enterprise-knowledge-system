@@ -6,11 +6,7 @@ class SearchQuery(BaseModel):
 
 
 class QuestionRequest(BaseModel):
-    question: str = Field(
-        ...,
-        min_length=1,
-        max_length=500
-    )
+    question: str = Field(..., min_length=1, max_length=500)
 
     @field_validator("question")
     @classmethod
@@ -32,3 +28,8 @@ class QuestionResponse(BaseModel):
     question: str
     answer: str
     sources: list[SourceInfo]
+    status: str = "answered"
+    confidence: float = 0.0
+    needs_human_review: bool = False
+    escalation_reason: str | None = None
+    escalation_ticket_id: str | None = None
