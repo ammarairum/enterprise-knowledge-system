@@ -2,7 +2,7 @@
 
 A containerized **Retrieval-Augmented Generation (RAG) API** that transforms company documents into a searchable knowledge base and generates grounded answers with document and page-level source attribution.
 
-The system ingests PDF documents, chunks and embeds their content, stores the embeddings in ChromaDB, retrieves relevant information for a user query, and uses an LLM to generate an answer based only on the retrieved company knowledge.
+The system ingests PDF documents, chunks and embeds their content, stores the embeddings in ChromaDB, retrieves relevant information for a user query, and uses an LLM to generate an answer based only on the retrieved company knowledge. When context is insufficient, it automatically escalates the query for human review.
 
 ---
 
@@ -10,25 +10,25 @@ The system ingests PDF documents, chunks and embeds their content, stores the em
 
 ![Enterprise Knowledge System Architecture](docs/Architecture_Diagram.png)
 
-The system contains two main pipelines:
+The system is structured across three core workflows:
 
 ### 1. Document Ingestion Pipeline
 
 ```text
-PDF Documents
+PDF Documents (POST /ingest or Local Folder)
      ↓
-PyPDF Extraction
+Validation & PyPDF Extraction
      ↓
-Text Chunking
+Text Chunking (Size: 500, Overlap: 100)
      ↓
-SentenceTransformer
+SentenceTransformer (all-MiniLM-L6-v2)
      ↓
 384-dimensional Embeddings
      ↓
-ChromaDB Vector Store
+ChromaDB Vector Store (Source & Page Metadata)
 ```
 
-### 2. Query / RAG Pipeline
+### 2. Query / RAG Pipeline & Confidence Guardrail
 
 ```text
 User Question
@@ -37,34 +37,42 @@ FastAPI /ask
      ↓
 Query Embedding
      ↓
-Semantic Search
+Semantic Search (ChromaDB)
      ↓
-Relevance Filtering
+Relevance & Confidence Filter
      ↓
-Context Construction
-     ↓
-Groq LLM
-     ↓
+   ┌─────────────────────────────────────────┐
+   │                                         │
+Sufficient Context Found             Insufficient Context
+   │                                         │
+   ↓                                         ↓
+Context Construction               Create Escalation Ticket
+   ↓                               (data/escalations.json)
+Groq LLM (openai/gpt-oss-20b)                 ↓
+   ↓                               status: needs_human_review
 Grounded Answer + Sources
+```
+
+### 3. Human Triage Loop
+
+```text
+GET /escalations (optional ?status=needs_human_review)
+     ↓
+Read, filter, and review logged escalation tickets
 ```
 
 ---
 
 ## Features
 
-- Multi-document PDF ingestion
-- Automatic text extraction and chunking
-- Semantic search using vector embeddings
-- Persistent ChromaDB vector storage
-- Relevance filtering to reject unrelated queries
-- Retrieval-Augmented Generation (RAG)
-- Grounded LLM responses based on retrieved context
-- Document and page-level source attribution
-- Input validation with Pydantic
-- API error handling
-- Interactive Swagger API documentation
-- Dockerized deployment
-- Environment-based secret management
+- **Multi-Document PDF Ingestion:** Upload via `POST /ingest` API or auto-index local files on startup.
+- **Semantic Vector Search:** Text chunking and embedding via `all-MiniLM-L6-v2` stored in ChromaDB.
+- **Relevance & Confidence Guardrail:** Rejects ungrounded or out-of-bounds questions instead of hallucinating.
+- **Automated Human Escalation:** Automatically logs low-confidence questions into `data/escalations.json` with status `needs_human_review`.
+- **Triage Endpoint:** View and filter escalated tickets via `GET /escalations?status=needs_human_review`.
+- **Source Attribution:** Returns exact document names and page numbers used to ground each answer.
+- **Automated Testing:** Dedicated Pytest suite (`scripts/test_smoke.py`) testing the entire API contract.
+- **Docker Ready:** Completely containerized with startup ingestion scripts.
 
 ---
 
@@ -72,16 +80,15 @@ Grounded Answer + Sources
 
 | Technology | Purpose |
 |---|---|
-| Python | Core application |
-| FastAPI | REST API |
-| Pydantic | Request/response validation |
-| PyPDF | PDF text extraction |
-| Sentence Transformers | Text embeddings |
-| all-MiniLM-L6-v2 | Embedding model |
-| ChromaDB | Vector database |
-| Groq | LLM inference |
-| openai/gpt-oss-20b | Answer generation |
-| Docker | Containerization |
+| **Python** | Core application runtime |
+| **FastAPI** | REST API & routing |
+| **Pydantic** | Request & response schema validation |
+| **PyPDF** | Document text extraction |
+| **Sentence Transformers** | Text embeddings generation (`all-MiniLM-L6-v2`) |
+| **ChromaDB** | Vector database & metadata storage |
+| **Groq API** | High-performance LLM inference (`openai/gpt-oss-20b`) |
+| **Pytest** | Smoke and integration testing |
+| **Docker** | Containerization & environment consistency |
 
 ---
 
@@ -101,6 +108,8 @@ enterprise_knowledge_system/
 │   └── services/
 │       ├── __init__.py
 │       ├── document_service.py
+│       ├── escalation_service.py
+│       ├── ingest_service.py
 │       ├── vector_service.py
 │       └── rag_service.py
 │
@@ -121,7 +130,8 @@ enterprise_knowledge_system/
 │   ├── test_rag.py
 │   ├── test_relevance_filter.py
 │   ├── test_retrieval_quality.py
-│   └── test_search.py
+│   ├── test_search.py
+│   └── test_smoke.py
 │
 ├── .dockerignore
 ├── .env.example
@@ -130,28 +140,41 @@ enterprise_knowledge_system/
 ├── requirements.txt
 ├── start.sh
 └── README.md
+```
+
 ---
 
-## API Usage
+## API Endpoints & Usage
 
-### Ask a Question
+### 1. Health Check
+```http
+GET /health
+```
+Response:
+```json
+{
+  "status": "healthy"
+}
+```
 
-**Endpoint**
+### 2. Ingest Document
+```http
+POST /ingest
+```
+Upload a PDF document via multipart form-data. Validates that files are non-empty PDFs.
 
+### 3. Ask a Grounded Question
 ```http
 POST /ask
 ```
-
-**Request**
-
+**Request:**
 ```json
 {
   "question": "What is the annual professional development budget?"
 }
 ```
 
-**Example Response**
-
+**Response (Grounded Answer):**
 ```json
 {
   "question": "What is the annual professional development budget?",
@@ -165,189 +188,115 @@ POST /ask
 }
 ```
 
-The returned sources identify the document and page used to support the generated answer.
+**Response (Low Confidence / Escalated):**
+```json
+{
+  "question": "What is the return policy on office laptops?",
+  "answer": "No sufficiently relevant information was found in the available company documents.",
+  "status": "needs_human_review",
+  "sources": []
+}
+```
+
+### 4. View Escalation Tickets
+```http
+GET /escalations
+GET /escalations?status=needs_human_review
+```
+Response:
+```json
+[
+  {
+    "ticket_id": "esc_1712345678",
+    "question": "What is the return policy on office laptops?",
+    "status": "needs_human_review",
+    "timestamp": "2024-04-15T10:20:00Z"
+  }
+]
+```
 
 ---
 
 ## Running with Docker
 
-### 1. Create the environment file
-
-Copy the example configuration:
-
-```bash
-cp .env.example .env
-```
-
+### 1. Create the Environment File
 On Windows PowerShell:
-
 ```powershell
 Copy-Item .env.example .env
 ```
-
-Then add your Groq API key:
-
+On Linux / macOS:
+```bash
+cp .env.example .env
+```
+Provide your Groq API key:
 ```env
-GROQ_API_KEY=your_actual_api_key
+GROQ_API_KEY=your_actual_groq_api_key_here
 ```
 
-### 2. Build the Docker image
-
+### 2. Build the Docker Image
 ```bash
 docker build -t enterprise-knowledge-api .
 ```
 
-### 3. Run the container
-
+### 3. Run the Container
 ```bash
 docker run --rm -p 8000:8000 --env-file .env enterprise-knowledge-api
 ```
+The container automatically triggers `start.sh` to index local PDF documents before booting FastAPI.
 
-The container automatically indexes the documents before starting the API.
-
-### 4. Open Swagger UI
-
-```text
-http://localhost:8000/docs
-```
+### 4. Access API Documentation
+Open your browser at [http://localhost:8000/docs](http://localhost:8000/docs).
 
 ---
 
 ## Running Locally
 
-Create and activate a Python virtual environment, then install the dependencies:
+1. **Install Dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
 
+2. **Setup Environment:**
+   Create `.env` file with `GROQ_API_KEY`.
+
+3. **Index Existing Documents:**
+   ```bash
+   python -m scripts.index_document
+   ```
+
+4. **Start the Server:**
+   ```bash
+   python -m uvicorn app.main:app --reload
+   ```
+
+---
+
+## Running Smoke Tests
+
+Run the automated test suite verifying core endpoint contracts, validation rules, and escalation mechanics:
 ```bash
-pip install -r requirements.txt
-```
-
-Create `.env` from `.env.example` and provide your Groq API key.
-
-Index the documents:
-
-```bash
-python -m scripts.index_document
-```
-
-Start the API:
-
-```bash
-python -m uvicorn app.main:app --reload
-```
-
-Swagger UI will be available at:
-
-```text
-http://127.0.0.1:8000/docs
+python -m pytest scripts/test_smoke.py -v
 ```
 
 ---
 
-## Retrieval Safety
+## Security & Git Hygiene
 
-The system applies a relevance threshold before sending retrieved context to the LLM.
-
-If no sufficiently relevant document chunks are found, the API returns:
-
-```text
-No sufficiently relevant information was found in the available company documents.
-```
-
-This reduces the likelihood of generating answers for questions outside the indexed company knowledge base.
-
-The current threshold is empirically tuned for the project's current embedding model and document corpus and should be recalibrated when the corpus or embedding strategy changes.
-
----
-
-## Source Attribution
-
-Retrieved context blocks are assigned source identifiers before being sent to the LLM.
-
-The model returns the identifiers used to support its answer, and the application maps those identifiers back to the original:
-
-- document name
-- page number
-
-This prevents the API from simply returning every retrieved document as a citation.
-
----
-
-## Docker Startup Flow
-
-When the container starts:
-
-```text
-Container Start
-      ↓
-start.sh
-      ↓
-Discover PDFs in /data
-      ↓
-Extract + Chunk Documents
-      ↓
-Generate Embeddings
-      ↓
-Upsert into ChromaDB
-      ↓
-Start FastAPI
-```
-
-Stable, source-aware chunk IDs and ChromaDB `upsert` operations make repeated indexing idempotent for the current document set.
-
----
-
-## Security
-
-Sensitive configuration is stored in environment variables.
-
-The real `.env` file is excluded from both Git and the Docker build context.
-
-Only `.env.example` is committed as a configuration template.
-
-Never commit API keys or other credentials to the repository.
-
----
-
-## Current Scope
-
-This project is a portfolio-scale implementation designed to demonstrate an end-to-end RAG architecture.
-
-The current version:
-
-- indexes a small collection of PDF documents
-- performs synchronous document indexing at container startup
-- uses a locally loaded embedding model
-- uses a persistent local ChromaDB store
-- exposes the knowledge system through a FastAPI REST API
-
-For a larger production deployment, document ingestion could be moved to a separate background worker or ingestion service.
-
----
-
-## Future Improvements
-
-Potential extensions include:
-
-- authentication and role-based access control
-- document upload API
-- asynchronous ingestion pipeline
-- document versioning
-- improved retrieval evaluation
-- hybrid keyword + vector search
-- reranking
-- logging and observability
-- automated tests and CI/CD
-- cloud deployment
-- scalable external vector database
+Sensitive configuration, runtime files, and caches are strictly excluded from version control via `.gitignore`:
+- Virtual environment (`.venv/`)
+- API keys & secrets (`.env`)
+- Python & Pytest caches (`__pycache__/`, `.pytest_cache/`)
+- Vector database (`chroma_db/`, `data/chroma/`)
+- Ingestion artifacts & tickets (`data/*.pdf`, `data/escalations.json`, `data/ingested_files.json`)
 
 ---
 
 ## Disclaimer
 
-The PDF documents included in this repository are **fictional training documents** created for development and demonstration purposes. They do not represent real company policies.
+The PDF documents included in this repository are **fictional training documents** created for demonstration purposes and do not represent real company policies.
 
 ---
 
 ## Author
 
-Built as an AI engineering portfolio project demonstrating document ingestion, vector search, Retrieval-Augmented Generation, API development, source attribution, and containerized deployment.
+Built as an AI engineering portfolio project demonstrating end-to-end RAG architecture, vector search, document ingestion APIs, confidence-based escalation, source attribution, automated testing, and containerized deployment.
