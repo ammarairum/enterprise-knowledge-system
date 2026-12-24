@@ -1,0 +1,1020 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Enterprise Knowledge System</title>
+    <style>
+      :root {
+        --bg: #f3f5f9;
+        --card: #ffffff;
+        --text: #0f172a;
+        --muted: #64748b;
+        --border: #e2e8f0;
+        --border-strong: #cbd5e1;
+        --accent: #0f172a;
+        --accent-hover: #1e293b;
+        --primary: #2563eb;
+        --primary-hover: #1d4ed8;
+        --primary-soft: #eff6ff;
+        --ok-bg: #ecfdf5;
+        --ok-text: #047857;
+        --ok-border: #a7f3d0;
+        --warn-bg: #fffbeb;
+        --warn-border: #f59e0b;
+        --err-bg: #fef2f2;
+        --err-border: #fca5a5;
+        --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04);
+        --shadow-md: 0 10px 30px rgba(15, 23, 42, 0.06);
+      }
+
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+        background:
+          radial-gradient(900px 420px at 10% -10%, rgba(37, 99, 235, 0.07), transparent 60%),
+          radial-gradient(700px 360px at 95% 0%, rgba(15, 23, 42, 0.05), transparent 55%),
+          var(--bg);
+        color: var(--text);
+        display: flex;
+        flex-direction: column;
+        line-height: 1.55;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* Header */
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        background: rgba(255, 255, 255, 0.88);
+        backdrop-filter: blur(14px);
+        border-bottom: 1px solid rgba(226, 232, 240, 0.9);
+      }
+      .header-inner {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 12px 22px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .brand-wrap {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+        color: inherit;
+      }
+      .logo-mark {
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);
+        color: #fff;
+        display: grid;
+        place-items: center;
+        font-weight: 800;
+        font-size: 13.5px;
+        letter-spacing: 0.05em;
+        box-shadow: 0 6px 16px rgba(29, 78, 216, 0.22);
+      }
+      .brand-title {
+        font-weight: 700;
+        font-size: 15px;
+        letter-spacing: -0.015em;
+        line-height: 1.2;
+      }
+      .brand-sub {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      .header-right {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+      }
+      .env-box {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 8px 4px 10px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: #f8fafc;
+      }
+      .env-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--muted);
+      }
+      .api-input {
+        width: 175px;
+        padding: 4px 8px;
+        font-size: 12px;
+        border-radius: 7px;
+        border: 1px solid transparent;
+        background: #fff;
+        color: var(--text);
+      }
+      .api-input:focus {
+        outline: none;
+        border-color: var(--primary);
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 6px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: #f8fafc;
+        color: var(--muted);
+      }
+      .pill::before {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #94a3b8;
+      }
+      .pill.ok {
+        background: var(--ok-bg);
+        color: var(--ok-text);
+        border-color: var(--ok-border);
+      }
+      .pill.ok::before {
+        background: #10b981;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+      }
+
+      .seg {
+        display: inline-flex;
+        padding: 3px;
+        border-radius: 11px;
+        background: #f1f5f9;
+        border: 1px solid var(--border);
+      }
+      .seg button {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        padding: 6px 14px;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .seg button:hover:not(.active) { color: var(--text); }
+      .seg button.active {
+        background: var(--card);
+        color: var(--text);
+        box-shadow: var(--shadow-sm);
+      }
+
+      /* Main */
+      main {
+        flex: 1 0 auto;
+        width: 100%;
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 28px 22px 42px;
+      }
+      .hero-strip {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 14px;
+        margin-bottom: 20px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid rgba(226, 232, 240, 0.85);
+      }
+      .hero-strip h1 {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 750;
+        letter-spacing: -0.025em;
+      }
+      .hero-strip p {
+        margin: 4px 0 0;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      .role-tag {
+        font-size: 12px;
+        font-weight: 600;
+        padding: 6px 12px;
+        border-radius: 9px;
+        background: var(--primary-soft);
+        color: var(--primary);
+        border: 1px solid #bfdbfe;
+        white-space: nowrap;
+      }
+
+      .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      @media (max-width: 640px) {
+        .stats-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .stat-card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px 16px;
+        box-shadow: var(--shadow-sm);
+      }
+      .stat-label {
+        font-size: 11.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+      }
+      .stat-val {
+        font-size: 22px;
+        font-weight: 750;
+        margin-top: 2px;
+        letter-spacing: -0.02em;
+      }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 24px 26px;
+        margin-bottom: 16px;
+        box-shadow: var(--shadow-md);
+      }
+      h2 {
+        margin: 0 0 6px;
+        font-size: 17px;
+        font-weight: 700;
+        letter-spacing: -0.015em;
+      }
+      p.muted {
+        margin: 0 0 14px;
+        color: var(--muted);
+        font-size: 13.5px;
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+
+      input[type="text"], input[type="password"], input[type="email"], textarea, select {
+        font: inherit;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: #fff;
+        color: var(--text);
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      }
+      input[type="text"], input[type="password"], input[type="email"], textarea {
+        width: 100%;
+        padding: 11px 13px;
+      }
+      textarea {
+        resize: vertical;
+        min-height: 98px;
+      }
+      input:focus, textarea:focus, select:focus {
+        outline: none;
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+      }
+
+      button {
+        font: inherit;
+        cursor: pointer;
+        padding: 9.5px 16px;
+        border-radius: 10px;
+        border: 1px solid var(--accent);
+        background: var(--accent);
+        color: #fff;
+        font-size: 13.5px;
+        font-weight: 600;
+        transition: all 0.15s ease;
+      }
+      button:hover:not(:disabled) { background: var(--accent-hover); }
+      button:disabled { opacity: 0.6; cursor: not-allowed; }
+      button.primary {
+        background: var(--primary);
+        border-color: var(--primary);
+      }
+      button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+      button.secondary {
+        background: #fff;
+        color: var(--text);
+        border-color: var(--border);
+      }
+      button.secondary:hover:not(:disabled) {
+        background: #f8fafc;
+        border-color: var(--border-strong);
+      }
+
+      .prompts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-top: 10px;
+      }
+      .prompt-chip {
+        font-size: 12px;
+        font-weight: 500;
+        padding: 5px 11px;
+        border-radius: 999px;
+        background: #f8fafc;
+        color: var(--muted);
+        border: 1px solid var(--border);
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .prompt-chip:hover {
+        color: var(--text);
+        border-color: var(--border-strong);
+        background: #f1f5f9;
+      }
+
+      .answer-box {
+        margin-top: 18px;
+        padding: 18px 20px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: #f8fafc;
+        font-size: 14px;
+      }
+      .answer-text {
+        white-space: pre-wrap;
+        line-height: 1.6;
+      }
+      .escalation-banner {
+        background: var(--warn-bg);
+        border-color: var(--warn-border);
+      }
+      .error-banner {
+        background: var(--err-bg);
+        border-color: var(--err-border);
+      }
+      .ok-banner {
+        background: var(--ok-bg);
+        border-color: var(--ok-border);
+      }
+      .sources {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 14px;
+      }
+      .chip {
+        font-size: 12px;
+        padding: 3px 10px;
+        border-radius: 6px;
+        background: #fff;
+        border: 1px solid var(--border);
+        color: #334155;
+      }
+      .chip.prev {
+        background: var(--primary-soft);
+        border-color: #bfdbfe;
+        color: var(--primary);
+        font-weight: 600;
+      }
+
+      .ticket {
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 15px 18px;
+        margin-top: 12px;
+        background: #fcfcfd;
+        transition: border-color 0.15s ease;
+      }
+      .ticket:hover { border-color: var(--border-strong); }
+      .ticket-meta {
+        font-size: 12px;
+        color: var(--muted);
+        margin-bottom: 7px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+      }
+      .badge {
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        background: #fef3c7;
+        color: #92400e;
+      }
+      .badge.reviewed { background: #e0f2fe; color: #075985; }
+      .badge.resolved { background: #dcfce7; color: #166534; }
+      .msg {
+        font-size: 13px;
+        margin-top: 10px;
+        color: var(--muted);
+      }
+      .hidden { display: none; }
+
+      /* Modal */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.56);
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 50;
+        padding: 16px;
+      }
+      .modal-backdrop.hidden { display: none; }
+      .modal-card {
+        max-width: 490px;
+        width: 100%;
+        margin: 0;
+        animation: modalIn 0.16s ease-out;
+      }
+      @keyframes modalIn {
+        from { opacity: 0; transform: translateY(8px) scale(0.985); }
+        to { opacity: 1; transform: translateY(0) scale(1); }
+      }
+
+      /* Footer */
+      footer {
+        flex-shrink: 0;
+        background: var(--card);
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+      .footer-inner {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 14px 22px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        align-items: center;
+      }
+      footer a {
+        color: var(--text);
+        text-decoration: none;
+        font-weight: 500;
+      }
+      footer a:hover { text-decoration: underline; }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="header-inner">
+        <a class="brand-wrap" href="#top" onclick="setTab('employee'); return false;">
+          <div class="logo-mark">EK</div>
+          <div>
+            <div class="brand-title">Enterprise Knowledge System</div>
+            <div class="brand-sub">Grounded RAG &amp; Escalation Desk</div>
+          </div>
+        </a>
+
+        <div class="header-right">
+          <div class="env-box" title="Backend API Base URL">
+            <span class="env-label">API</span>
+            <input id="apiBase" class="api-input" type="text" value="http://127.0.0.1:8000" />
+          </div>
+          <span id="healthBadge" class="pill">Checking API</span>
+          <div class="seg" role="tablist" aria-label="Workspace View">
+            <button id="tabEmployee" class="active" type="button" role="tab">Employee Ask</button>
+            <button id="tabAdmin" type="button" role="tab">Admin Console</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <div class="hero-strip">
+        <div>
+          <h1 id="pageHeading">Employee Knowledge Assistant</h1>
+          <p id="pageSub">Ask policy, benefits, and handbook questions grounded strictly in approved company PDFs.</p>
+        </div>
+        <span id="roleBadge" class="role-tag">Role: Employee</span>
+      </div>
+
+      <!-- EMPLOYEE VIEW -->
+      <section id="viewEmployee" class="card">
+        <h2>Ask Company Knowledge</h2>
+        <p class="muted">If a grounded answer is unavailable, you can submit your email to receive the answer once reviewed.</p>
+        <form id="askForm">
+          <textarea
+            id="questionInput"
+            rows="3"
+            placeholder="e.g. What is the leave, reimbursement, or resignation policy? (Ctrl+Enter to ask)"
+            required
+          ></textarea>
+          <div class="prompts">
+            <button type="button" class="prompt-chip" data-q="What are the employee benefits?">Employee benefits</button>
+            <button type="button" class="prompt-chip" data-q="What is the leave policy?">Leave policy</button>
+            <button type="button" class="prompt-chip" data-q="What is the company crypto mining bonus or UFO parking policy?">Out-of-doc (popup test)</button>
+          </div>
+          <div class="row" style="margin-top: 14px;">
+            <button id="askSubmitBtn" class="primary" type="submit">Ask Question</button>
+            <button id="clearAskBtn" class="secondary" type="button">Clear</button>
+          </div>
+        </form>
+        <div id="askResult" class="hidden"></div>
+      </section>
+
+      <!-- ADMIN VIEW -->
+      <section id="viewAdmin" class="hidden">
+        <div class="card">
+          <h2>Admin Access</h2>
+          <p class="muted">Authenticate with <code>X-Admin-Key</code> to ingest PDFs, sync email replies, and track escalations.</p>
+          <div class="row">
+            <input id="adminKeyInput" type="password" placeholder="Enter admin key (e.g. adminkey123)" style="flex: 1; min-width: 220px;" />
+            <button id="unlockBtn" class="primary" type="button">Unlock</button>
+            <button id="lockBtn" class="secondary" type="button">Lock</button>
+          </div>
+          <div id="authMsg" class="msg"></div>
+        </div>
+
+        <div id="adminPanels" class="hidden">
+          <div class="stats-grid">
+            <div class="stat-card">
+              <div class="stat-label">Total Tickets</div>
+              <div id="statTotal" class="stat-val">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Resolved Tickets</div>
+              <div id="statResolved" class="stat-val">0</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Awaiting Tickets</div>
+              <div id="statPending" class="stat-val">0</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2>Upload Company Document (PDF)</h2>
+            <p class="muted">Indexed into the vector store for Employee Ask queries.</p>
+            <form id="ingestForm" class="row">
+              <input id="pdfFile" type="file" accept="application/pdf" required style="flex: 1;" />
+              <button type="submit">Ingest PDF</button>
+            </form>
+            <div id="ingestMsg" class="msg"></div>
+          </div>
+
+          <div class="card">
+            <div class="row" style="justify-content: space-between; align-items: center;">
+              <div>
+                <h2 style="margin: 0;">Escalation Queue</h2>
+                <p class="muted" style="margin: 4px 0 0;">Review status updates, sync email replies, and auto-deliver answers to employees.</p>
+              </div>
+              <div class="row">
+                <select id="statusFilter" style="padding: 8.5px 12px;">
+                  <option value="" selected>All</option>
+                  <option value="created_and_sent">Created &amp; Sent</option>
+                  <option value="reviewed">Reviewed</option>
+                  <option value="resolved">Resolved</option>
+                  <option value="open">Open</option>
+                </select>
+                <button id="syncRepliesBtn" class="primary" type="button">Sync Replies</button>
+                <button id="refreshTicketsBtn" class="secondary" type="button">Refresh</button>
+              </div>
+            </div>
+            <div id="syncMsg" class="msg"></div>
+            <div id="ticketsList"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ESCALATION POPUP MODAL (EMPLOYEE) -->
+    <div id="escalationModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="card modal-card">
+        <h2 id="modalTitle">Needs Human Review</h2>
+        <p class="muted">This information is not available in the current company documents. Enter your email to receive the answer directly in your inbox.</p>
+        <div class="msg" style="margin-top:0;margin-bottom:12px;"><strong>Question:</strong> <span id="modalQuestionText"></span></div>
+        <form id="ticketModalForm">
+          <input id="requesterEmailInput" type="email" placeholder="your.email@company.com" required />
+          <div class="row" style="margin-top: 14px;">
+            <button id="generateTicketBtn" class="primary" type="submit">Generate Ticket</button>
+            <button id="closeModalBtn" class="secondary" type="button">Close</button>
+          </div>
+        </form>
+        <div id="modalMsg" class="msg"></div>
+      </div>
+    </div>
+
+    <footer>
+      <div class="footer-inner">
+        <div>Enterprise Knowledge System · API v0.2.0</div>
+        <div class="footer-links">
+          <a id="docsLink" href="http://127.0.0.1:8000/docs" target="_blank" rel="noopener">API Docs</a>
+          <a id="healthLink" href="http://127.0.0.1:8000/health" target="_blank" rel="noopener">Health JSON</a>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      const apiBaseEl = document.getElementById("apiBase");
+      const healthBadge = document.getElementById("healthBadge");
+      const viewEmployee = document.getElementById("viewEmployee");
+      const viewAdmin = document.getElementById("viewAdmin");
+      const tabEmployee = document.getElementById("tabEmployee");
+      const tabAdmin = document.getElementById("tabAdmin");
+      const pageHeading = document.getElementById("pageHeading");
+      const pageSub = document.getElementById("pageSub");
+      const roleBadge = document.getElementById("roleBadge");
+      const docsLink = document.getElementById("docsLink");
+      const healthLink = document.getElementById("healthLink");
+
+      const questionInput = document.getElementById("questionInput");
+      const askSubmitBtn = document.getElementById("askSubmitBtn");
+      const adminKeyInput = document.getElementById("adminKeyInput");
+      const adminPanels = document.getElementById("adminPanels");
+      const authMsg = document.getElementById("authMsg");
+      const syncMsg = document.getElementById("syncMsg");
+
+      const modal = document.getElementById("escalationModal");
+      const modalQuestionText = document.getElementById("modalQuestionText");
+      const requesterEmailInput = document.getElementById("requesterEmailInput");
+      const modalMsg = document.getElementById("modalMsg");
+      const generateTicketBtn = document.getElementById("generateTicketBtn");
+
+      let pendingEscalation = null;
+
+      const getBase = () => apiBaseEl.value.trim().replace(/\/+$/, "");
+      const getAdminKey = () => sessionStorage.getItem("eks_admin_key") || "";
+
+      function escapeHtml(val) {
+        return String(val ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      function formatTs(iso) {
+        if (!iso) return "";
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return String(iso);
+        return d.toLocaleString([], {
+          month: "short",
+          day: "2-digit",
+          hour: "2-digit",
+          minute: "2-digit",
+        });
+      }
+
+      function syncFooterLinks() {
+        const base = getBase();
+        docsLink.href = `${base}/docs`;
+        healthLink.href = `${base}/health`;
+      }
+
+      function setTab(mode) {
+        const isAdmin = mode === "admin";
+        viewEmployee.classList.toggle("hidden", isAdmin);
+        viewAdmin.classList.toggle("hidden", !isAdmin);
+        tabEmployee.className = isAdmin ? "" : "active";
+        tabAdmin.className = isAdmin ? "active" : "";
+
+        if (isAdmin) {
+          pageHeading.textContent = "Admin Operations Console";
+          pageSub.textContent = "Manage protected PDF ingestion, sync email replies, and track escalations.";
+          roleBadge.textContent = "Role: Admin (Protected)";
+          if (getAdminKey()) loadEscalations();
+        } else {
+          pageHeading.textContent = "Employee Knowledge Assistant";
+          pageSub.textContent = "Ask policy, benefits, and handbook questions grounded strictly in approved company PDFs.";
+          roleBadge.textContent = "Role: Employee";
+        }
+      }
+
+      function openEscalationModal(payload) {
+        pendingEscalation = payload;
+        modalQuestionText.textContent = payload.question;
+        requesterEmailInput.value = "";
+        modalMsg.textContent = "";
+        generateTicketBtn.disabled = false;
+        modal.classList.remove("hidden");
+        requesterEmailInput.focus();
+      }
+
+      function closeEscalationModal() {
+        modal.classList.add("hidden");
+        pendingEscalation = null;
+      }
+
+      document.getElementById("closeModalBtn").addEventListener("click", closeEscalationModal);
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) closeEscalationModal();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !modal.classList.contains("hidden")) {
+          closeEscalationModal();
+        }
+      });
+
+      questionInput.addEventListener("keydown", (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+          document.getElementById("askForm").requestSubmit();
+        }
+      });
+
+      document.getElementById("clearAskBtn").addEventListener("click", () => {
+        questionInput.value = "";
+        const out = document.getElementById("askResult");
+        out.className = "hidden";
+        out.innerHTML = "";
+        questionInput.focus();
+      });
+
+      tabEmployee.addEventListener("click", () => setTab("employee"));
+      tabAdmin.addEventListener("click", () => {
+        adminKeyInput.value = getAdminKey();
+        setTab("admin");
+      });
+
+      document.querySelectorAll(".prompt-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          questionInput.value = chip.dataset.q || "";
+          questionInput.focus();
+        });
+      });
+
+      async function checkHealth() {
+        syncFooterLinks();
+        try {
+          const res = await fetch(`${getBase()}/health`);
+          if (!res.ok) throw new Error();
+          healthBadge.textContent = "API Online";
+          healthBadge.className = "pill ok";
+        } catch {
+          healthBadge.textContent = "API Offline";
+          healthBadge.className = "pill";
+        }
+      }
+
+      document.getElementById("askForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const question = questionInput.value.trim();
+        if (!question) return;
+
+        const out = document.getElementById("askResult");
+        out.className = "answer-box";
+        out.innerHTML = `<div class="answer-text">Searching company documents...</div>`;
+        askSubmitBtn.disabled = true;
+
+        try {
+          const res = await fetch(`${getBase()}/ask`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ question }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Request failed");
+
+          const needsReview = Boolean(data.needs_human_review);
+          const sourcesHtml = (data.sources || [])
+            .map((s) => {
+              if (s.from_previous_response) {
+                return `<span class="chip prev">From previous response · ${escapeHtml(s.ticket_id || "ESC")}</span>`;
+              }
+              return `<span class="chip">${escapeHtml(s.source || s.document || "doc")}${s.page ? ` · p.${escapeHtml(s.page)}` : ""}</span>`;
+            })
+            .join("");
+
+          if (needsReview) {
+            out.className = "answer-box escalation-banner";
+            out.innerHTML = `
+              <div><strong>Needs Human Review:</strong> This information is not available in the current company documents.</div>
+              <div class="row" style="margin-top: 12px;">
+                <button id="reopenModalBtn" class="primary" type="button">Submit Email for Ticket</button>
+              </div>
+            `;
+            document.getElementById("reopenModalBtn").addEventListener("click", () => {
+              openEscalationModal({
+                question,
+                reason: data.escalation_reason || "insufficient_context_or_missing_sources",
+                confidence: data.confidence ?? 0,
+              });
+            });
+            openEscalationModal({
+              question,
+              reason: data.escalation_reason || "insufficient_context_or_missing_sources",
+              confidence: data.confidence ?? 0,
+            });
+            return;
+          }
+
+          out.className = "answer-box";
+          out.innerHTML = `
+            <div><strong>Answer:</strong></div>
+            <div class="answer-text" style="margin-top: 6px;">${escapeHtml(data.answer || "")}</div>
+            ${sourcesHtml ? `<div class="sources">${sourcesHtml}</div>` : ""}
+          `;
+        } catch (err) {
+          out.className = "answer-box error-banner";
+          out.innerHTML = `<div class="answer-text">Error: ${escapeHtml(err.message)}</div>`;
+        } finally {
+          askSubmitBtn.disabled = false;
+        }
+      });
+
+      document.getElementById("ticketModalForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!pendingEscalation) return;
+
+        const requesterEmail = requesterEmailInput.value.trim();
+        if (!requesterEmail) return;
+
+        generateTicketBtn.disabled = true;
+        modalMsg.textContent = "Generating ticket and sending email...";
+
+        try {
+          const res = await fetch(`${getBase()}/escalations`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              question: pendingEscalation.question,
+              reason: pendingEscalation.reason,
+              confidence: pendingEscalation.confidence,
+              requester_email: requesterEmail,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Failed to create ticket");
+
+          const out = document.getElementById("askResult");
+          out.className = "answer-box ok-banner";
+          out.innerHTML = `
+            <div><strong>Ticket Created &amp; Sent:</strong> ${escapeHtml(data.ticket_id)}</div>
+            <div class="msg" style="margin-top:6px;">Please keep an eye on your email (<code>${escapeHtml(data.requester_email)}</code>). Once reviewed and resolved, the answer will be delivered to your inbox.</div>
+          `;
+          closeEscalationModal();
+        } catch (err) {
+          generateTicketBtn.disabled = false;
+          modalMsg.textContent = `Error: ${err.message}`;
+        }
+      });
+
+      document.getElementById("unlockBtn").addEventListener("click", async () => {
+        const key = adminKeyInput.value.trim();
+        if (!key) return;
+        sessionStorage.setItem("eks_admin_key", key);
+        await loadEscalations();
+      });
+
+      document.getElementById("lockBtn").addEventListener("click", () => {
+        sessionStorage.removeItem("eks_admin_key");
+        adminKeyInput.value = "";
+        adminPanels.classList.add("hidden");
+        authMsg.textContent = "Admin session locked.";
+      });
+
+      document.getElementById("ingestForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const fileInput = document.getElementById("pdfFile");
+        const ingestMsg = document.getElementById("ingestMsg");
+        if (!fileInput.files.length) return;
+
+        const formData = new FormData();
+        formData.append("file", fileInput.files[0]);
+
+        ingestMsg.textContent = "Uploading and indexing PDF...";
+        try {
+          const res = await fetch(`${getBase()}/ingest`, {
+            method: "POST",
+            headers: { "X-Admin-Key": getAdminKey() },
+            body: formData,
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Ingest failed");
+          ingestMsg.textContent = `Ingested: ${data.filename || fileInput.files[0].name}`;
+          fileInput.value = "";
+        } catch (err) {
+          ingestMsg.textContent = `Error: ${err.message}`;
+        }
+      });
+
+      document.getElementById("syncRepliesBtn").addEventListener("click", async () => {
+        const btn = document.getElementById("syncRepliesBtn");
+        btn.disabled = true;
+        syncMsg.textContent = "Syncing email replies from inbox...";
+        try {
+          const res = await fetch(`${getBase()}/escalations/sync-replies`, {
+            method: "POST",
+            headers: { "X-Admin-Key": getAdminKey() },
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.detail || "Sync failed");
+          syncMsg.textContent = `Synced replies: ${data.updated ?? 0} ticket(s) resolved and emailed.`;
+          await loadEscalations();
+        } catch (err) {
+          syncMsg.textContent = `Error: ${err.message}`;
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      function updateStats(tickets) {
+        const total = tickets.length;
+        const resolved = tickets.filter((t) => t.status === "resolved").length;
+        const pending = total - resolved;
+
+        document.getElementById("statTotal").textContent = String(total);
+        document.getElementById("statResolved").textContent = String(resolved);
+        document.getElementById("statPending").textContent = String(pending);
+      }
+
+      async function loadEscalations() {
+        const status = document.getElementById("statusFilter").value;
+        const url = new URL(`${getBase()}/escalations`);
+        if (status) url.searchParams.set("status", status);
+
+        try {
+          const res = await fetch(url.toString(), {
+            headers: { "X-Admin-Key": getAdminKey() },
+          });
+          if (!res.ok) {
+            adminPanels.classList.add("hidden");
+            authMsg.textContent = "Invalid admin key (401).";
+            return;
+          }
+          const data = await res.json();
+          adminPanels.classList.remove("hidden");
+          authMsg.textContent = "Unlocked.";
+
+          const tickets = data.tickets || [];
+          updateStats(tickets);
+
+          const list = document.getElementById("ticketsList");
+          if (!tickets.length) {
+            list.innerHTML = `<p class="muted" style="margin-top:14px;">No escalation tickets found.</p>`;
+            return;
+          }
+
+          list.innerHTML = tickets
+            .map((t) => {
+              const st = t.status || "open";
+              const badgeClass = st === "resolved" ? "resolved" : st === "reviewed" ? "reviewed" : "";
+              return `
+                <div class="ticket">
+                  <div class="ticket-meta">
+                    <strong>${escapeHtml(t.ticket_id)}</strong>
+                    <span class="badge ${badgeClass}">${escapeHtml(st)}</span>
+                    <span>Assigned: ${escapeHtml(t.assigned_to || "ammararaja224@gmail.com")}</span>
+                    ${t.requester_email ? `<span>Requester: ${escapeHtml(t.requester_email)}</span>` : ""}
+                    ${t.employee_notified ? `<span>Answer Emailed: Yes</span>` : ""}
+                    ${t.confidence !== undefined ? `<span>Confidence: ${escapeHtml(t.confidence)}</span>` : ""}
+                    ${t.reviewed_at ? `<span>Reviewed: ${escapeHtml(formatTs(t.reviewed_at))}</span>` : ""}
+                    ${t.resolved_at ? `<span>Resolved: ${escapeHtml(formatTs(t.resolved_at))}</span>` : ""}
+                  </div>
+                  <div><strong>Q:</strong> ${escapeHtml(t.question)}</div>
+                  ${t.resolution_note ? `<div class="msg"><strong>Reply / Resolution:</strong> ${escapeHtml(t.resolution_note)}</div>` : ""}
+                </div>
+              `;
+            })
+            .join("");
+        } catch (err) {
+          authMsg.textContent = `Error: ${err.message}`;
+        }
+      }
+
+      document.getElementById("refreshTicketsBtn").addEventListener("click", loadEscalations);
+      document.getElementById("statusFilter").addEventListener("change", loadEscalations);
+
+      checkHealth();
+      apiBaseEl.addEventListener("change", checkHealth);
+    </script>
+  </body>
+</html>

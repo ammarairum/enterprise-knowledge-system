@@ -10,3 +10,6 @@ data/*.pdf
 data/escalations.json
 data/ingested_files.json
 data/chroma/
+
+data/*.backup.json
+data/resolved_knowledge.json
