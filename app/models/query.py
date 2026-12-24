@@ -21,7 +21,10 @@ class QuestionRequest(BaseModel):
 
 class SourceInfo(BaseModel):
     source: str
-    page: int
+    page: int | None = None
+    ticket_id: str | None = None
+    from_previous_response: bool | None = None
+    resolved_at: str | None = None
 
 
 class QuestionResponse(BaseModel):

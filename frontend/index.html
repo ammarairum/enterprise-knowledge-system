@@ -635,10 +635,10 @@
 
     <footer>
       <div class="footer-inner">
-        <div>Enterprise Knowledge System · API v0.2.0</div>
+        <div id="footerVersion">Enterprise Knowledge System · API v0.3.0</div>
         <div class="footer-links">
           <a id="docsLink" href="http://127.0.0.1:8000/docs" target="_blank" rel="noopener">API Docs</a>
-          <a id="healthLink" href="http://127.0.0.1:8000/health" target="_blank" rel="noopener">Health JSON</a>
+          <a id="healthLink" href="http://127.0.0.1:8000/v1/health" target="_blank" rel="noopener">Health JSON</a>
         </div>
       </div>
     </footer>
@@ -646,6 +646,7 @@
     <script>
       const apiBaseEl = document.getElementById("apiBase");
       const healthBadge = document.getElementById("healthBadge");
+      const footerVersion = document.getElementById("footerVersion");
       const viewEmployee = document.getElementById("viewEmployee");
       const viewAdmin = document.getElementById("viewAdmin");
       const tabEmployee = document.getElementById("tabEmployee");
@@ -682,6 +683,15 @@
           .replace(/"/g, "&quot;");
       }
 
+      async function parseJsonSafe(res) {
+        const text = await res.text();
+        try {
+          return JSON.parse(text);
+        } catch {
+          throw new Error(text || `HTTP ${res.status}`);
+        }
+      }
+
       function formatTs(iso) {
         if (!iso) return "";
         const d = new Date(iso);
@@ -697,7 +707,7 @@
       function syncFooterLinks() {
         const base = getBase();
         docsLink.href = `${base}/docs`;
-        healthLink.href = `${base}/health`;
+        healthLink.href = `${base}/v1/health`;
       }
 
       function setTab(mode) {
@@ -774,10 +784,14 @@
       async function checkHealth() {
         syncFooterLinks();
         try {
-          const res = await fetch(`${getBase()}/health`);
+          const res = await fetch(`${getBase()}/v1/health`);
           if (!res.ok) throw new Error();
+          const data = await parseJsonSafe(res);
           healthBadge.textContent = "API Online";
           healthBadge.className = "pill ok";
+          if (data.version) {
+            footerVersion.textContent = `Enterprise Knowledge System · API v${data.version}`;
+          }
         } catch {
           healthBadge.textContent = "API Offline";
           healthBadge.className = "pill";
@@ -795,12 +809,12 @@
         askSubmitBtn.disabled = true;
 
         try {
-          const res = await fetch(`${getBase()}/ask`, {
+          const res = await fetch(`${getBase()}/v1/ask`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ question }),
           });
-          const data = await res.json();
+          const data = await parseJsonSafe(res);
           if (!res.ok) throw new Error(data.detail || "Request failed");
 
           const needsReview = Boolean(data.needs_human_review);
@@ -861,7 +875,7 @@
         modalMsg.textContent = "Generating ticket and sending email...";
 
         try {
-          const res = await fetch(`${getBase()}/escalations`, {
+          const res = await fetch(`${getBase()}/v1/escalations`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -871,7 +885,7 @@
               requester_email: requesterEmail,
             }),
           });
-          const data = await res.json();
+          const data = await parseJsonSafe(res);
           if (!res.ok) throw new Error(data.detail || "Failed to create ticket");
 
           const out = document.getElementById("askResult");
@@ -912,14 +926,18 @@
 
         ingestMsg.textContent = "Uploading and indexing PDF...";
         try {
-          const res = await fetch(`${getBase()}/ingest`, {
+          const res = await fetch(`${getBase()}/v1/ingest`, {
             method: "POST",
             headers: { "X-Admin-Key": getAdminKey() },
             body: formData,
           });
-          const data = await res.json();
+          const data = await parseJsonSafe(res);
           if (!res.ok) throw new Error(data.detail || "Ingest failed");
-          ingestMsg.textContent = `Ingested: ${data.filename || fileInput.files[0].name}`;
+          const staleNote =
+            typeof data.stale_entries_marked === "number"
+              ? ` · Marked ${data.stale_entries_marked} old resolved entry(ies) as stale.`
+              : "";
+          ingestMsg.textContent = `Ingested: ${data.filename || fileInput.files[0].name}${staleNote}`;
           fileInput.value = "";
         } catch (err) {
           ingestMsg.textContent = `Error: ${err.message}`;
@@ -931,11 +949,11 @@
         btn.disabled = true;
         syncMsg.textContent = "Syncing email replies from inbox...";
         try {
-          const res = await fetch(`${getBase()}/escalations/sync-replies`, {
+          const res = await fetch(`${getBase()}/v1/escalations/sync-replies`, {
             method: "POST",
             headers: { "X-Admin-Key": getAdminKey() },
           });
-          const data = await res.json();
+          const data = await parseJsonSafe(res);
           if (!res.ok) throw new Error(data.detail || "Sync failed");
           syncMsg.textContent = `Synced replies: ${data.updated ?? 0} ticket(s) resolved and emailed.`;
           await loadEscalations();
@@ -958,7 +976,7 @@
 
       async function loadEscalations() {
         const status = document.getElementById("statusFilter").value;
-        const url = new URL(`${getBase()}/escalations`);
+        const url = new URL(`${getBase()}/v1/escalations`);
         if (status) url.searchParams.set("status", status);
 
         try {
@@ -970,7 +988,7 @@
             authMsg.textContent = "Invalid admin key (401).";
             return;
           }
-          const data = await res.json();
+          const data = await parseJsonSafe(res);
           adminPanels.classList.remove("hidden");
           authMsg.textContent = "Unlocked.";
 
