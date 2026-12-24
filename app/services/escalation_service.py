@@ -2,6 +2,7 @@ import email
 import html
 import imaplib
 import json
+import logging
 import os
 import re
 import smtplib
@@ -19,15 +20,27 @@ try:
 except ImportError:
     pass
 
+logger = logging.getLogger(__name__)
+
 ESCALATIONS_PATH = Path("data/escalations.json")
 RESOLVED_KNOWLEDGE_PATH = Path("data/resolved_knowledge.json")
 TICKET_ID_RE = re.compile(r"ESC-[A-Z0-9]{8}")
+
+_SIGNATURE_STOP_RE = re.compile(
+    r"^(?:--|—|thanks[,!]?|thank you[,!]?|best regards[,!]?|regards[,!]?|sincerely[,!]?|sent from my\b)",
+    re.IGNORECASE,
+)
 
 
 def _load_tickets() -> list[dict]:
     if not ESCALATIONS_PATH.exists():
         return []
-    return json.loads(ESCALATIONS_PATH.read_text(encoding="utf-8"))
+    try:
+        data = json.loads(ESCALATIONS_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, list) else []
+    except Exception:
+        logger.exception("Failed to load escalations from %s", ESCALATIONS_PATH)
+        return []
 
 
 def _save_tickets(tickets: list[dict]) -> None:
@@ -42,11 +55,12 @@ def load_resolved_knowledge() -> list[dict]:
         data = json.loads(RESOLVED_KNOWLEDGE_PATH.read_text(encoding="utf-8"))
         return data if isinstance(data, list) else []
     except Exception:
+        logger.exception("Failed to load resolved knowledge from %s", RESOLVED_KNOWLEDGE_PATH)
         return []
 
 
 def record_resolved_knowledge(ticket: dict, answer_text: str) -> None:
-    cleaned = (answer_text or "").strip()
+    cleaned = _clean_reply_body(answer_text or "")
     if not cleaned:
         return
 
@@ -60,10 +74,33 @@ def record_resolved_knowledge(ticket: dict, answer_text: str) -> None:
             "requester_email": ticket.get("requester_email"),
             "resolved_at": ticket.get("resolved_at") or datetime.now(timezone.utc).isoformat(),
             "source_label": f"Previous Response ({tid})",
+            "stale": False,
+            "stale_reason": None,
         }
     )
     RESOLVED_KNOWLEDGE_PATH.parent.mkdir(parents=True, exist_ok=True)
     RESOLVED_KNOWLEDGE_PATH.write_text(json.dumps(entries, indent=2), encoding="utf-8")
+
+
+def mark_resolved_knowledge_stale(reason: str = "policy_document_reingested") -> int:
+    entries = load_resolved_knowledge()
+    if not entries:
+        return 0
+
+    marked = 0
+    now_iso = datetime.now(timezone.utc).isoformat()
+    for entry in entries:
+        if not entry.get("stale"):
+            entry["stale"] = True
+            entry["stale_reason"] = reason
+            entry["marked_stale_at"] = now_iso
+            marked += 1
+
+    if marked:
+        RESOLVED_KNOWLEDGE_PATH.parent.mkdir(parents=True, exist_ok=True)
+        RESOLVED_KNOWLEDGE_PATH.write_text(json.dumps(entries, indent=2), encoding="utf-8")
+        logger.info("Marked %d resolved knowledge entries as stale (%s)", marked, reason)
+    return marked
 
 
 def _decode_header_value(value: str | None) -> str:
@@ -243,6 +280,7 @@ def _send_smtp_email(ticket: dict) -> tuple[bool, str | None]:
     smtp_password = (os.getenv("SMTP_PASSWORD") or "").replace(" ", "")
 
     if not smtp_user or not smtp_password:
+        logger.warning("SMTP credentials not configured; skipping escalation email for %s", ticket["ticket_id"])
         return False, "SMTP credentials not configured."
 
     msg = EmailMessage()
@@ -258,6 +296,7 @@ def _send_smtp_email(ticket: dict) -> tuple[bool, str | None]:
         _send_via_smtp(smtp_host, smtp_port, smtp_user, smtp_password, msg)
         return True, None
     except Exception as exc:
+        logger.exception("SMTP escalation send failed for %s", ticket["ticket_id"])
         return False, str(exc)
 
 
@@ -271,6 +310,7 @@ def _send_resolution_to_employee(ticket: dict, answer_text: str) -> tuple[bool, 
     if not requester:
         return False, "No requester email attached to ticket."
     if not smtp_user or not smtp_password:
+        logger.warning("SMTP credentials not configured; skipping employee notification for %s", ticket["ticket_id"])
         return False, "SMTP credentials not configured."
 
     msg = EmailMessage()
@@ -289,6 +329,7 @@ def _send_resolution_to_employee(ticket: dict, answer_text: str) -> tuple[bool, 
         _send_via_smtp(smtp_host, smtp_port, smtp_user, smtp_password, msg)
         return True, None
     except Exception as exc:
+        logger.exception("SMTP resolution email failed for %s", ticket["ticket_id"])
         return False, str(exc)
 
 
@@ -406,15 +447,18 @@ def _extract_reply_text(msg: email.message.Message) -> str:
 
 
 def _clean_reply_body(text: str) -> str:
-    lines = []
-    for line in text.splitlines():
+    lines: list[str] = []
+    for line in (text or "").splitlines():
         stripped = line.strip()
         if stripped.startswith(">"):
             break
         if re.match(r"^On .+ wrote:$", stripped):
             break
+        if _SIGNATURE_STOP_RE.match(stripped):
+            break
         lines.append(line)
-    return "\n".join(lines).strip()
+    cleaned = "\n".join(lines).strip()
+    return re.sub(r"\n{3,}", "\n\n", cleaned)
 
 
 def sync_email_replies() -> int:
@@ -423,6 +467,7 @@ def sync_email_replies() -> int:
     smtp_user = os.getenv("SMTP_USER")
     smtp_password = (os.getenv("SMTP_PASSWORD") or "").replace(" ", "")
     if not smtp_user or not smtp_password:
+        logger.warning("IMAP sync skipped: SMTP/IMAP credentials not configured.")
         return 0
 
     tickets = _load_tickets()
@@ -443,6 +488,7 @@ def sync_email_replies() -> int:
             for mailbox in ("INBOX", '"[Gmail]/All Mail"'):
                 status, _ = mail.select(mailbox)
                 if status != "OK":
+                    logger.warning("IMAP mailbox select failed for %s: %s", mailbox, status)
                     continue
                 _, data = mail.search(None, "ALL")
                 msg_nums = (data[0] or b"").split()[-50:]
@@ -493,6 +539,7 @@ def sync_email_replies() -> int:
                     resolved_to_record.append((ticket, answer_text))
                     updated += 1
     except Exception:
+        logger.exception("IMAP sync failed while checking replies")
         return 0
 
     if updated:

@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import re
 from pathlib import Path
@@ -9,6 +10,8 @@ from groq import Groq
 from app.services.vector_service import filter_relevant_chunks, search_chunks
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 api_key = os.getenv("GROQ_API_KEY")
 client = Groq(api_key=api_key)
@@ -21,12 +24,16 @@ INTENT_MATCH_THRESHOLD = 0.65
 
 
 def generate_answer(prompt: str, temperature: float = 0.2) -> str:
-    response = client.chat.completions.create(
-        model=DEFAULT_MODEL,
-        temperature=temperature,
-        messages=[{"role": "user", "content": prompt}],
-    )
-    return response.choices[0].message.content or ""
+    try:
+        response = client.chat.completions.create(
+            model=DEFAULT_MODEL,
+            temperature=temperature,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        return response.choices[0].message.content or ""
+    except Exception:
+        logger.exception("Groq generation failed for model %s", DEFAULT_MODEL)
+        raise
 
 
 def compute_confidence(relevant_chunks: list[dict]) -> float:
@@ -54,13 +61,15 @@ def _load_resolved_knowledge() -> list[dict]:
             data = json.loads(RESOLVED_KNOWLEDGE_PATH.read_text(encoding="utf-8"))
             if isinstance(data, list):
                 for item in data:
+                    if item.get("stale"):
+                        continue
                     tid = item.get("ticket_id")
                     answer = (item.get("answer") or "").strip()
                     if tid and answer and tid not in seen_ids:
                         seen_ids.add(tid)
                         entries.append(item)
         except Exception:
-            pass
+            logger.exception("Failed to read %s", RESOLVED_KNOWLEDGE_PATH)
 
     if ESCALATIONS_PATH.exists():
         try:
@@ -81,7 +90,7 @@ def _load_resolved_knowledge() -> list[dict]:
                             }
                         )
         except Exception:
-            pass
+            logger.exception("Failed to read %s", ESCALATIONS_PATH)
 
     return entries
 
@@ -131,6 +140,7 @@ Analyze the user's current question and determine whether its core intent matche
 Rules:
 - Only match if the intent is genuinely the same policy/topic and the previous answer can directly address it.
 - Do NOT invent new facts beyond the matched ticket's Resolved Answer.
+- Rewrite the answer in a neutral, clear, professional policy tone (strip any slang, raw email formatting, or informal phrasing).
 - If no ticket matches, return:
   MATCH: NONE
   CONFIDENCE: 0.0
@@ -138,7 +148,7 @@ Rules:
 Return format:
 MATCH: <TICKET_ID or NONE>
 CONFIDENCE: <0.0 to 1.0>
-ANSWER: <concise response grounded in the matched Resolved Answer>
+ANSWER: <concise, professional response grounded in the matched Resolved Answer>
 
 PREVIOUS RESOLVED TICKETS:
 {chr(10).join(blocks)}
@@ -147,7 +157,11 @@ CURRENT QUESTION:
 {question}
 """
 
-    raw = generate_answer(prompt, temperature=0.1)
+    try:
+        raw = generate_answer(prompt, temperature=0.1)
+    except Exception:
+        logger.warning("Intent reuse skipped due to LLM error for question: %s", question)
+        return None
 
     match_id = "NONE"
     match_conf = 0.0
@@ -159,7 +173,11 @@ CURRENT QUESTION:
 
     m_conf = re.search(r"CONFIDENCE:\s*([0-9]*\.?[0-9]+)", raw, re.IGNORECASE)
     if m_conf:
-        match_conf = max(0.0, min(1.0, float(m_conf.group(1))))
+        try:
+            match_conf = max(0.0, min(1.0, float(m_conf.group(1))))
+        except ValueError:
+            logger.warning("Invalid confidence value in intent match output: %s", m_conf.group(1))
+            match_conf = 0.0
 
     if "ANSWER:" in raw:
         generated_answer = raw.split("ANSWER:", 1)[1].strip()

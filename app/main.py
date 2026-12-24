@@ -1,9 +1,10 @@
 import hmac
 import html
+import logging
 import os
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, FastAPI, File, Header, HTTPException, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
@@ -14,6 +15,7 @@ from app.services.escalation_service import (
     create_escalation_ticket,
     get_ticket_public_status,
     list_escalation_tickets,
+    mark_resolved_knowledge_stale,
     mark_ticket_reviewed,
     sync_email_replies,
 )
@@ -21,9 +23,15 @@ from app.services.ingest_service import ingest_pdf
 from app.services.rag_service import answer_question
 from app.services.vector_service import search_chunks
 
+logger = logging.getLogger(__name__)
+
 app = FastAPI(
     title="Enterprise Knowledge Intelligence API",
-    version="0.2.0",
+    version="0.3.0",
+    description=(
+        "Grounded RAG and human-in-the-loop escalation API. "
+        "Integrate against `/v1/*` routes. Protected admin endpoints require the `X-Admin-Key` header."
+    ),
 )
 
 app.add_middleware(
@@ -41,11 +49,35 @@ ONE_BY_ONE_PNG = bytes.fromhex(
 )
 
 
+class HealthResponse(BaseModel):
+    status: str
+    service: str
+    version: str
+
+
 class EscalationCreateRequest(BaseModel):
     question: str
     reason: str = "insufficient_context_or_missing_sources"
     confidence: float = 0.0
     requester_email: EmailStr
+
+
+class EscalationCreateResponse(BaseModel):
+    ticket_id: str
+    status: str
+    assigned_to: str
+    requester_email: str
+    email_status: str
+    message: str
+
+
+class EscalationListResponse(BaseModel):
+    count: int
+    tickets: list[dict]
+
+
+class SyncRepliesResponse(BaseModel):
+    updated: int
 
 
 def require_admin_key(
@@ -64,25 +96,27 @@ def require_admin_key(
         )
 
 
-@app.get("/health")
+router = APIRouter()
+
+
+@router.get("/health", response_model=HealthResponse, tags=["System"])
 def health_check():
     return {
         "status": "healthy",
         "service": "enterprise-knowledge-api",
+        "version": app.version,
     }
 
 
-@app.post("/search")
+@router.post("/search", tags=["Knowledge"])
 def search(query: SearchQuery):
-    results = search_chunks(query.query)
-    return results
+    return search_chunks(query.query)
 
 
-@app.post("/ask", response_model=QuestionResponse)
+@router.post("/ask", response_model=QuestionResponse, tags=["Knowledge"])
 def ask_question(request: QuestionRequest):
     try:
         result = answer_question(request.question)
-
         return {
             "question": request.question,
             "answer": result["answer"],
@@ -93,21 +127,19 @@ def ask_question(request: QuestionRequest):
             "escalation_reason": result["escalation_reason"],
             "escalation_ticket_id": result.get("escalation_ticket_id"),
         }
-
     except Exception as error:
-        print(f"Error while processing /ask: {error}")
-
+        logger.exception("Error while processing /ask: %s", error)
         raise HTTPException(
-            status_code=503,
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="The question-answering service is temporarily unavailable.",
         )
 
 
-@app.post("/ingest", dependencies=[Depends(require_admin_key)])
+@router.post("/ingest", dependencies=[Depends(require_admin_key)], tags=["Admin"])
 async def ingest_document(file: UploadFile = File(...)):
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(
-            status_code=400,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail="Only PDF files are supported.",
         )
 
@@ -115,23 +147,25 @@ async def ingest_document(file: UploadFile = File(...)):
         file_bytes = await file.read()
         if not file_bytes:
             raise HTTPException(
-                status_code=400,
+                status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Uploaded file is empty.",
             )
-
-        return ingest_pdf(file.filename, file_bytes)
-
+        ingest_result = ingest_pdf(file.filename, file_bytes)
+        stale_marked = mark_resolved_knowledge_stale(reason=f"reingested:{file.filename}")
+        if isinstance(ingest_result, dict):
+            return {**ingest_result, "stale_entries_marked": stale_marked}
+        return {"result": ingest_result, "stale_entries_marked": stale_marked}
     except HTTPException:
         raise
     except Exception as error:
-        print(f"Error while processing /ingest: {error}")
+        logger.exception("Error while processing /ingest: %s", error)
         raise HTTPException(
-            status_code=500,
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to ingest document.",
         )
 
 
-@app.post("/escalations")
+@router.post("/escalations", response_model=EscalationCreateResponse, tags=["Escalations"])
 def create_manual_escalation(payload: EscalationCreateRequest):
     ticket = create_escalation_ticket(
         question=payload.question,
@@ -152,7 +186,12 @@ def create_manual_escalation(payload: EscalationCreateRequest):
     }
 
 
-@app.get("/escalations", dependencies=[Depends(require_admin_key)])
+@router.get(
+    "/escalations",
+    response_model=EscalationListResponse,
+    dependencies=[Depends(require_admin_key)],
+    tags=["Admin"],
+)
 def get_escalations(status: str | None = None):
     tickets = list_escalation_tickets(status=status)
     return {
@@ -161,25 +200,25 @@ def get_escalations(status: str | None = None):
     }
 
 
-@app.get("/escalations/{ticket_id}/status")
+@router.get("/escalations/{ticket_id}/status", tags=["Escalations"])
 def get_public_ticket_status(ticket_id: str):
     status_data = get_ticket_public_status(ticket_id)
     if not status_data:
-        raise HTTPException(status_code=404, detail="Ticket not found.")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found.")
     return status_data
 
 
-@app.get("/escalations/{ticket_id}/open.png")
+@router.get("/escalations/{ticket_id}/open.png", include_in_schema=False)
 def track_email_open(ticket_id: str):
     mark_ticket_reviewed(ticket_id)
     return Response(content=ONE_BY_ONE_PNG, media_type="image/png")
 
 
-@app.get("/escalations/{ticket_id}/review", response_class=HTMLResponse)
+@router.get("/escalations/{ticket_id}/review", response_class=HTMLResponse, include_in_schema=False)
 def mark_reviewed_link(ticket_id: str):
     ticket = mark_ticket_reviewed(ticket_id)
     if not ticket:
-        raise HTTPException(status_code=404, detail="Ticket not found.")
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ticket not found.")
 
     safe_id = html.escape(ticket_id)
     safe_status = html.escape(str(ticket["status"]))
@@ -211,11 +250,21 @@ def mark_reviewed_link(ticket_id: str):
 </html>"""
 
 
-@app.post("/escalations/sync-replies", dependencies=[Depends(require_admin_key)])
+@router.post(
+    "/escalations/sync-replies",
+    response_model=SyncRepliesResponse,
+    dependencies=[Depends(require_admin_key)],
+    tags=["Admin"],
+)
 def sync_replies():
     updated = sync_email_replies()
     return {"updated": updated}
 
+
+# Versioned public API (shown in /docs)
+app.include_router(router, prefix="/v1")
+# Unversioned aliases for backward compatibility with existing frontend
+app.include_router(router, include_in_schema=False)
 
 FRONTEND_DIR = Path(__file__).resolve().parents[1] / "frontend"
 if FRONTEND_DIR.exists():
